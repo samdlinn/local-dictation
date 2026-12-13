@@ -16,12 +16,15 @@ type Status = {
 export const LocalCleanupSettings = () => {
   const { t } = useTranslation();
   const { getSetting, updateSetting } = useSettings();
+  const enhanced = getSetting("post_process_enabled") ?? false;
+  const smart = getSetting("smart_cleanup_enabled") ?? false;
   const [status, setStatus] = useState<Status>();
   const [progress, setProgress] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [input, setInput] = useState("");
   const [output, setOutput] = useState("");
+  useEffect(() => setOutput(""), [enhanced]);
   const refresh = () =>
     invoke<Status>("local_cleanup_status")
       .then(setStatus)
@@ -64,7 +67,18 @@ export const LocalCleanupSettings = () => {
       <SettingsGroup title={t("localCleanup.title")}>
         <div className="p-5 space-y-4">
           <p className="text-sm text-ink-3">{t("localCleanup.description")}</p>
-          {!status?.runtime_ready && (
+          <label className="flex items-center gap-3 text-sm">
+            <input
+              type="checkbox"
+              checked={smart || enhanced}
+              disabled={enhanced}
+              onChange={(e) =>
+                updateSetting("smart_cleanup_enabled", e.target.checked)
+              }
+            />
+            {t("localCleanup.smart")}
+          </label>
+          {status && !status.runtime_ready && (
             <p role="alert">{t("localCleanup.runtimeMissing")}</p>
           )}
           <p className="text-sm">
@@ -87,8 +101,10 @@ export const LocalCleanupSettings = () => {
           <label className="flex items-center gap-3 text-sm">
             <input
               type="checkbox"
-              checked={getSetting("post_process_enabled") ?? false}
-              disabled={!status?.model_ready || !status.runtime_ready}
+              checked={enhanced}
+              disabled={
+                !enhanced && (!status?.model_ready || !status.runtime_ready)
+              }
               onChange={(e) =>
                 updateSetting("post_process_enabled", e.target.checked)
               }
@@ -103,29 +119,28 @@ export const LocalCleanupSettings = () => {
           )}
         </div>
       </SettingsGroup>
-      <SettingsGroup title={t("localCleanup.shortcut")}>
-        <ShortcutInput shortcutId="transcribe_with_post_process" grouped />
-      </SettingsGroup>
-      <SettingsGroup title={t("localCleanup.try")}>
+      {enhanced && (
+        <SettingsGroup title={t("localCleanup.shortcut")}>
+          <ShortcutInput shortcutId="transcribe_with_post_process" grouped />
+        </SettingsGroup>
+      )}
+      <SettingsGroup
+        title={t(enhanced ? "localCleanup.try" : "localCleanup.trySmart")}
+      >
         <div className="p-5 space-y-3">
           <textarea
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => {
+              setInput(e.target.value);
+              setOutput("");
+            }}
             rows={4}
             maxLength={6000}
             aria-label={t("localCleanup.input")}
             placeholder={t("localCleanup.input")}
             className="w-full rounded-lg border border-line bg-transparent p-3 text-sm"
           />
-          <Button
-            disabled={
-              busy ||
-              !input.trim() ||
-              !status?.model_ready ||
-              !status?.runtime_ready
-            }
-            onClick={preview}
-          >
+          <Button disabled={busy || !input.trim()} onClick={preview}>
             {t("localCleanup.preview")}
           </Button>
           {output && (

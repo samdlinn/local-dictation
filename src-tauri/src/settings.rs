@@ -481,6 +481,9 @@ pub struct AppSettings {
     pub auto_submit_key: AutoSubmitKey,
     #[serde(default = "default_post_process_enabled")]
     pub post_process_enabled: bool,
+    // Missing on upgrades: keep existing users' automatic cleanup choice.
+    #[serde(default)]
+    pub smart_cleanup_enabled: bool,
     #[serde(default = "default_post_process_provider_id")]
     pub post_process_provider_id: String,
     #[serde(default = "default_post_process_providers")]
@@ -946,6 +949,7 @@ pub fn get_default_settings() -> AppSettings {
         auto_submit: default_auto_submit(),
         auto_submit_key: AutoSubmitKey::default(),
         post_process_enabled: default_post_process_enabled(),
+        smart_cleanup_enabled: true,
         post_process_provider_id: default_post_process_provider_id(),
         post_process_providers: default_post_process_providers(),
         post_process_api_keys: default_post_process_api_keys(),
@@ -1091,6 +1095,7 @@ fn salvage_settings(stored: &serde_json::Value) -> AppSettings {
     let mut merged = serde_json::to_value(get_default_settings())
         .expect("default settings serialize to a JSON object");
 
+    merged["smart_cleanup_enabled"] = serde_json::Value::Bool(false);
     for (key, value) in stored_map {
         let previous = merged
             .as_object_mut()
@@ -1378,6 +1383,8 @@ mod tests {
         assert_eq!(settings.hold_threshold_ms, default_hold_threshold_ms());
         assert!(!settings.audio_feedback);
         assert!(settings.filler_word_removal_enabled);
+        assert!(!settings.smart_cleanup_enabled);
+        assert!(get_default_settings().smart_cleanup_enabled);
         // Bindings default to empty; the load path merges the real defaults in.
         assert!(settings.bindings.is_empty());
     }

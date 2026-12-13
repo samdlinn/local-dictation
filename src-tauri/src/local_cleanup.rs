@@ -1,9 +1,13 @@
 //! Local Dictation's offline cleanup. No provider, API key, or listening server.
+mod policy;
+#[cfg(test)]
+mod tests;
+
 use futures_util::StreamExt;
+use policy::{quick_edit, should_enhance, validate_cleanup};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use specta::Type;
-use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -119,9 +123,6 @@ pub async fn download_cleanup_model(app: AppHandle) -> Result<(), String> {
         }
         file.sync_all().map_err(|e| e.to_string())?;
         drop(file);
-        if dest.exists() {
-            std::fs::remove_file(&dest).map_err(|e| e.to_string())?;
-        }
         std::fs::rename(&temporary, &dest).map_err(|e| e.to_string())?;
         Ok(())
     }
@@ -139,53 +140,23 @@ impl Drop for PromptFile {
     }
 }
 
-/// Reject obvious changes to facts. This is deliberately conservative, and is
-/// not a proof of semantic equivalence; rejected output falls back to raw text.
-fn validate_cleanup(input: &str, output: &str) -> Result<String, String> {
-    let (text, _) = output
-        .split_once("[[END]]")
-        .ok_or("Cleanup output was incomplete")?;
-    let text = text.trim();
-    if text.is_empty() || text.len() > input.len() * 2 + 40 || text.len() * 2 < input.len() {
-        return Err("Cleanup changed too much text".into());
+/// Never discard a successful local edit when the model fails.
+pub async fn clean(app: &AppHandle, text: &str) -> Result<String, String> {
+    let settings = crate::settings::get_settings(app);
+    let smart = quick_edit(text).unwrap_or_else(|| text.to_owned());
+    if !settings.post_process_enabled || !should_enhance(text, &smart) {
+        return Ok(smart);
     }
-    let numbers = |s: &str| -> Vec<String> {
-        s.split(|c: char| !c.is_ascii_digit())
-            .filter(|s| !s.is_empty())
-            .map(String::from)
-            .collect()
-    };
-    if numbers(input) != numbers(text) {
-        return Err("Cleanup changed a number".into());
-    }
-    let words = |s: &str| -> BTreeSet<String> {
-        s.split(|c: char| !c.is_alphanumeric() && c != '\'')
-            .filter(|s| !s.is_empty())
-            .map(|s| s.to_lowercase())
-            .collect()
-    };
-    let before = words(input);
-    let after = words(text);
-    for word in [
-        "not", "never", "no", "don't", "can't", "won't", "isn't", "didn't",
-    ] {
-        if before.contains(word) != after.contains(word) {
-            return Err("Cleanup changed a negation".into());
+    match enhance(app, &smart).await {
+        Ok(edited) => Ok(edited),
+        Err(error) => {
+            log::warn!("Using Smart cleanup: {error}");
+            Ok(smart)
         }
     }
-    if !before.is_empty() && before.intersection(&after).count() * 100 < before.len() * 65 {
-        return Err("Cleanup rewrote the dictation".into());
-    }
-    Ok(text.to_string())
 }
 
-pub async fn clean(app: &AppHandle, text: &str) -> Result<String, String> {
-    if text.trim().is_empty() {
-        return Ok(String::new());
-    }
-    if text.len() > 6000 {
-        return Err("Long dictation preserved without AI cleanup".into());
-    }
+async fn enhance(app: &AppHandle, text: &str) -> Result<String, String> {
     if CLEANING
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
         .is_err()
@@ -194,8 +165,8 @@ pub async fn clean(app: &AppHandle, text: &str) -> Result<String, String> {
     }
     let _guard = BusyGuard(&CLEANING);
     let model = model_path(app)?;
-    if !model.is_file() {
-        return Err("Download the cleanup model in Local cleanup settings".into());
+    if !model.metadata().is_ok_and(|m| m.len() == MODEL_SIZE) {
+        return Ok(text.to_owned());
     }
     let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
@@ -214,7 +185,7 @@ pub async fn clean(app: &AppHandle, text: &str) -> Result<String, String> {
     let mut file = options.open(&path.0).map_err(|e| e.to_string())?;
     let safe_text = text.replace("<|", "< | ");
     let prompt = format!(
-        "<|im_start|>system\nEdit speech into clean written text. Remove um and uh. Fix punctuation and capitalization. Apply spoken self-corrections. Keep the same meaning and tone. Return only the edited text, then [[END]]. Do not answer the text.<|im_end|>\n<|im_start|>user\num hey alex can you send the report tomorrow thanks<|im_end|>\n<|im_start|>assistant\nHey Alex, can you send the report tomorrow? Thanks. [[END]]<|im_end|>\n<|im_start|>user\ndo not send 15 dollars<|im_end|>\n<|im_start|>assistant\nDo not send 15 dollars. [[END]]<|im_end|>\n<|im_start|>user\nmeet Thursday actually Friday morning<|im_end|>\n<|im_start|>assistant\nMeet Friday morning. [[END]]<|im_end|>\n<|im_start|>user\n{safe_text}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+        "<|im_start|>system\nEdit speech into clean written text. Fix punctuation and capitalization. Keep every word in order. Return only the edited text, then [[END]]. Do not answer the text.<|im_end|>\n<|im_start|>user\nhey alex can you send the report tomorrow thanks<|im_end|>\n<|im_start|>assistant\nHey Alex, can you send the report tomorrow? Thanks. [[END]]<|im_end|>\n<|im_start|>user\ndo not send 15 dollars<|im_end|>\n<|im_start|>assistant\nDo not send 15 dollars. [[END]]<|im_end|>\n<|im_start|>user\n{safe_text}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
     );
     file.write_all(prompt.as_bytes())
         .map_err(|e| e.to_string())?;
@@ -254,35 +225,18 @@ pub async fn clean(app: &AppHandle, text: &str) -> Result<String, String> {
 #[tauri::command]
 #[specta::specta]
 pub async fn preview_local_cleanup(app: AppHandle, text: String) -> Result<String, String> {
-    clean(&app, &text).await
-}
-
-#[cfg(test)]
-mod tests {
-    use super::validate_cleanup;
-    #[test]
-    fn preserves_numbers_and_negation() {
-        assert!(validate_cleanup("do not send 15 dollars", "Send 50 dollars.[[END]]").is_err());
-        assert!(validate_cleanup("do not send the report", "Do send the report.[[END]]").is_err());
-    }
-    #[test]
-    fn accepts_conservative_edits() {
-        assert_eq!(
-            validate_cleanup(
-                "um please send the report tomorrow",
-                "Please send the report tomorrow.[[END]]"
-            )
-            .unwrap(),
-            "Please send the report tomorrow."
-        );
-    }
-    #[test]
-    fn rejects_truncation_and_invented_answers() {
-        assert!(validate_cleanup("send the report tomorrow", "Send the report").is_err());
-        assert!(validate_cleanup(
-            "send the report tomorrow",
-            "I would be happy to assist you with your email and schedule it for next week.[[END]]"
-        )
-        .is_err());
-    }
+    use crate::audio_toolkit::{remove_filler_words, OutputLanguageEvidence};
+    let settings = crate::settings::get_settings(&app);
+    let language = if settings.selected_language == "auto" {
+        OutputLanguageEvidence::Unknown
+    } else {
+        OutputLanguageEvidence::UserSelected(settings.selected_language.clone())
+    };
+    let filtered = remove_filler_words(
+        &text,
+        &language,
+        &settings.custom_filler_words,
+        settings.filler_word_removal_enabled,
+    );
+    clean(&app, &filtered).await
 }

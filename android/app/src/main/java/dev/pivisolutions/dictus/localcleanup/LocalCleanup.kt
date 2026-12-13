@@ -1,5 +1,6 @@
 package dev.pivisolutions.dictus.localcleanup
 
+import dev.pivisolutions.dictus.core.text.SmartCleanup
 import android.content.Context
 import android.app.ActivityManager
 import kotlinx.coroutines.Dispatchers
@@ -22,8 +23,12 @@ object LocalCleanup {
     internal fun modelPath(context: Context) = File(context.filesDir, "cleanup/$MODEL")
     private fun prefs(context: Context) = context.getSharedPreferences("local_cleanup", Context.MODE_PRIVATE)
     fun ready(context: Context) = modelPath(context).let { it.isFile && it.length() == SIZE }
+    fun smart(context: Context) = prefs(context).let { it.getBoolean("smart", !it.contains("enabled")) }
+    fun setSmart(context: Context, value: Boolean) { prefs(context).edit().putBoolean("smart", value).apply() }
     fun enabled(context: Context) = prefs(context).getBoolean("enabled", false)
-    fun enable(context: Context, value: Boolean) { prefs(context).edit().putBoolean("enabled", value).apply() }
+    fun enable(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean("smart", smart(context)).putBoolean("enabled", value).apply()
+    }
 
     suspend fun download(context: Context, progress: suspend (Int) -> Unit) = withContext(Dispatchers.IO) {
         check(downloading.compareAndSet(false, true)) { "A download is already running" }
@@ -32,6 +37,7 @@ object LocalCleanup {
         val temporary = File(dest.parentFile, "$MODEL.part")
         val connection = URL(URL_MODEL).openConnection() as HttpURLConnection
         try {
+            check(dest.parentFile!!.usableSpace >= SIZE) { "Not enough space for cleanup model" }
             connection.connectTimeout = 20000
             connection.readTimeout = 30000
             check(connection.responseCode in 200..299) { "Model download failed: ${connection.responseCode}" }
@@ -58,7 +64,6 @@ object LocalCleanup {
             }
             val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
             check(received == SIZE && hash == SHA) { "Model verification failed. Please download again." }
-            if (dest.exists()) check(dest.delete())
             check(temporary.renameTo(dest)) { "Could not save the downloaded model" }
         } finally {
             connection.disconnect()
@@ -67,13 +72,19 @@ object LocalCleanup {
         }
     }
 
-    suspend fun cleanOrOriginal(context: Context, text: String): String {
-        if (!enabled(context) || !ready(context) || text.isBlank() || text.length > 6000) return text
+    suspend fun cleanOrOriginal(context: Context, text: String, language: String): String {
+        val enhanced = enabled(context)
+        if (text.isBlank() || (!enhanced && !smart(context))) return text
+        val english = language.substringBefore('-') == "en"
+        val cleaned = if (english || language == "auto") {
+            SmartCleanup.edit(text, english)
+        } else text
+        if (!enhanced || !SmartCleanup.shouldEnhance(text, cleaned) || !ready(context)) return cleaned
         val memory = ActivityManager.MemoryInfo()
         (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
-        if (memory.lowMemory || memory.availMem < 3_000_000_000L || !mutex.tryLock()) return text
+        if (memory.lowMemory || memory.availMem < 3_000_000_000L || !mutex.tryLock()) return cleaned
         return try {
-            dev.pivisolutions.dictus.core.text.CleanupRunner.run(text, CleanupWorkerClient(context.applicationContext))
+            dev.pivisolutions.dictus.core.text.CleanupRunner.run(cleaned, CleanupWorkerClient(context.applicationContext))
         } finally {
             mutex.unlock()
         }

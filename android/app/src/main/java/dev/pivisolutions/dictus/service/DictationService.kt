@@ -479,7 +479,7 @@ class DictationService : Service(), DictationController {
             val dictation = DictationContext.from(prefs, engineLanguage, takeSource)
             val rawOutcome = transcriber.transcribe(samples, activeModelKey, dictation)
             val outcome = if (rawOutcome is TranscriptionOutcome.Text) {
-                TranscriptionOutcome.Text(dev.pivisolutions.dictus.localcleanup.LocalCleanup.cleanOrOriginal(applicationContext, rawOutcome.text))
+                TranscriptionOutcome.Text(dev.pivisolutions.dictus.localcleanup.LocalCleanup.cleanOrOriginal(applicationContext, rawOutcome.text, engineLanguage))
             } else rawOutcome
 
             // 4. Only a dictation with words reaches history.

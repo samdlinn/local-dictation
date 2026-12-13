@@ -26,6 +26,7 @@ fun LocalCleanupCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var ready by remember { mutableStateOf(LocalCleanup.ready(context)) }
+    var smart by remember { mutableStateOf(LocalCleanup.smart(context)) }
     var enabled by remember { mutableStateOf(LocalCleanup.enabled(context)) }
     var busy by remember { mutableStateOf(false) }
     var percent by remember { mutableStateOf(0) }
@@ -33,6 +34,13 @@ fun LocalCleanupCard() {
     Column(Modifier.padding(20.dp)) {
         Text(stringResource(R.string.local_cleanup_title))
         Text(stringResource(R.string.local_cleanup_description))
+        Row {
+            Switch(checked = smart || enabled, enabled = !enabled, onCheckedChange = {
+                smart = it
+                LocalCleanup.setSmart(context, it)
+            })
+            Text(stringResource(R.string.local_cleanup_smart), Modifier.padding(12.dp))
+        }
         if (!ready) Button(enabled = !busy && !LocalCleanup.downloading.get(), onClick = {
             scope.launch {
                 busy = true; error = null
@@ -49,7 +57,7 @@ fun LocalCleanupCard() {
             Text(stringResource(R.string.local_cleanup_progress, percent))
         }
         Row {
-            Switch(checked = enabled, enabled = ready && !busy, onCheckedChange = { enabled = it; LocalCleanup.enable(context, it) })
+            Switch(checked = enabled, enabled = (enabled || ready) && !busy, onCheckedChange = { enabled = it; LocalCleanup.enable(context, it) })
             Text(stringResource(R.string.local_cleanup_enable), Modifier.padding(12.dp))
         }
         error?.let { Text(it) }

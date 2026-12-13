@@ -341,8 +341,9 @@
     <string name="model_preparation_close">Close</string>
 
     <string name="local_cleanup_title">Local cleanup</string>
-    <string name="local_cleanup_description">Optional on-device AI cleanup. One free 1.83 GB download, then works offline. If cleanup fails or changes too much, your original transcript is used. Review important names and numbers.</string>
+    <string name="local_cleanup_description">Smart fixes common English restarts, weekday corrections and lists offline. Enhanced adds optional Qwen3 (1.83 GB) and keeps the Smart result if AI cleanup fails. Review important details.</string>
+    <string name="local_cleanup_smart">Smart cleanup (no download)</string>
     <string name="local_cleanup_download">Download free cleanup model</string>
     <string name="local_cleanup_progress">Downloading: %1$d%%</string>
-    <string name="local_cleanup_enable">Clean up my dictation</string>
+    <string name="local_cleanup_enable">Enhanced with Qwen3 (includes Smart)</string>
 </resources>

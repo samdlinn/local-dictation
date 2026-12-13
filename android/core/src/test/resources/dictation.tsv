@@ -1,0 +1,32 @@
+smart	Let's play board games this weekend. I mean Saturday.	Let's play board games this Saturday.
+smart	Let's meet this weekend. I mean Saturday or Sunday.	Let's meet this weekend. I mean Saturday or Sunday.
+smart	Meet Thursday, actually Friday morning.	Meet Friday morning.
+smart	I wanted to I wanted to ask you about the budget.	I wanted to ask you about the budget.
+smart	Can you can you can you call?	Can you call?
+smart	Send the the report Friday, actually Saturday.	Send the report Saturday.
+smart	This is very very important.	This is very very important.
+smart	The band is The The.	The band is The The.
+smart	I had had enough.	I had had enough.
+smart	Do not book Friday. I mean Saturday.	Do not book Friday. I mean Saturday.
+smart	Don't send 150, actually 15.	Don't send 150, actually 15.
+smart	Meet me at 3, no, 4 pm.	Meet me at 3, no, 4 pm.
+smart	my shopping list is apples, yogurt, and oats	My shopping list is:\n- Apples\n- Yogurt\n- Oats
+smart	My shopping list is tea, coffee, or juice.	My shopping list is tea, coffee, or juice.
+smart	I told Sam, Alex, and Priya about it.	I told Sam, Alex, and Priya about it.
+smart	Send to the.the@example.org	Send to the.the@example.org
+reject	Pay .50 today.	Pay 50 today.
+reject	Pay 1,500.00 today.	Pay 1500 today.
+reject	Pay $15 now.	Pay 15 now.
+reject	Pay -15 now.	Pay 15 now.
+reject	Send it to alex.smith@example.org.	Send it to alex smith example org.
+reject	Visit https://example.org/a?b=1	Visit https://example.org/a?b=2
+reject	Run foo_bar.exe	Run foo bar exe
+reject	Schedule 04/05/26 at 9:30.	Schedule 04-05-26 at 9.30.
+reject	Please don't call and don't email.	Please don't call and do email.
+reject	Send to Alex not Sam.	Send to Sam not Alex.
+reject	Meet at 3, no, 4 pm.	Meet at 3 pm.
+accept	please send $15 to Alex	Please send $15 to Alex.
+accept	email alex.smith@example.org	Email alex.smith@example.org.
+reject	Um exemplo	Exemplo.
+reject	Call Alex.	Call um Alex.
+reject	Call 3 at 4.	Call 4 at 3.

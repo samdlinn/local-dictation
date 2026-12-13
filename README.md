@@ -28,8 +28,8 @@ For the Windows 10 desktop, follow the [short Windows test guide](docs/WINDOWS_T
 1. Install and open the app. Allow microphone access and the insertion or keyboard permissions requested by your operating system.
 2. Download the recommended speech model.
 3. Desktop: use the configurable shortcut shown in settings. Android: enable the Local Dictation keyboard, then tap its microphone.
-4. Optional: open **Local cleanup** on desktop, or **Settings → Local cleanup** on Android. Download the free Qwen3 model (1.83 GB), then enable cleanup.
-5. After model setup, dictation and cleanup run on the device with internet disconnected. Cleanup failures fall back to transcription. Always review important names, numbers, and negations.
+4. In builds from this branch, open **Local cleanup** on desktop or **Settings \u2192 Local cleanup** on Android. Smart works without an extra model. It can turn "Let's play board games this weekend. I mean Saturday." into "Let's play board games this Saturday." It also removes common repeated phrases and formats clearly introduced lists like "My shopping list is milk, eggs, and bread." Changes to amounts and recipients are left for you to resolve.
+5. Optional Enhanced cleanup downloads Qwen3 (1.83 GB) for offline punctuation and capitalization. It starts with Smart and keeps that result if validation fails, the model is unavailable or the text exceeds 900 UTF-8 bytes. To skip both cleanup stages, turn off Enhanced and Smart. Desktop filler removal is a separate setting. Review important details before sending.
 
 All app settings and vocabulary are local. Desktop history defaults to zero retained dictations; Android history is initially disabled. File imports are retained locally until deleted. See [PRIVACY.md](PRIVACY.md).
 
@@ -37,7 +37,7 @@ All app settings and vocabulary are local. Desktop history defaults to zero reta
 
 Initial targets, to be validated rather than universal guarantees: 8 GB RAM on desktop, 16 GB preferred; a modern arm64 Android device, with 6–8 GB RAM preferred for local cleanup; roughly 3 GB free for the optional cleanup model and processing headroom, in addition to speech models. A dedicated GPU is not required. CPU instruction support and OS versions matter on older machines.
 
-Initial device targets include an M5 MacBook Air with 16 GB, a OnePlus 15, and a Windows 10 desktop. The physical microphone, shortcut, paste, and Android keyboard flows still need end-to-end tests. Small local models can miss corrections or change meaning; this release prioritizes preserving the original transcript when checks fail.
+Initial device targets include an M5 MacBook Air with 16 GB, a OnePlus 15, and a Windows 10 desktop. The physical microphone, shortcut, paste, and Android keyboard flows still need end-to-end tests. Small local models can miss corrections or change meaning; this release prioritizes keeping the Smart result when model checks fail.
 
 ## Build from source
 

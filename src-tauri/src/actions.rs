@@ -436,15 +436,15 @@ pub(crate) async fn process_transcription_output(
     let settings = get_settings(app);
     let mut final_text = transcription.to_string();
     let mut post_processed_text: Option<String> = None;
-    let mut post_process_prompt: Option<String> = None;
     let mut post_process_failed = false;
 
-    if post_process || settings.post_process_enabled {
+    if post_process || settings.smart_cleanup_enabled || settings.post_process_enabled {
         // A reply that's blank once cleaned is no better than none.
         let local_outcome = if is_blank_transcription(&final_text) {
             PostProcessOutcome::Skipped
         } else {
             match crate::local_cleanup::clean(app, &final_text).await {
+                Ok(text) if text == final_text => PostProcessOutcome::Skipped,
                 Ok(text) => PostProcessOutcome::Done(text),
                 Err(error) => {
                     log::warn!("Local cleanup unavailable: {error}");
@@ -463,16 +463,6 @@ pub(crate) async fn process_transcription_output(
             PostProcessOutcome::Done(processed_text) => {
                 post_processed_text = Some(processed_text.clone());
                 final_text = processed_text;
-
-                if let Some(prompt_id) = &settings.post_process_selected_prompt_id {
-                    if let Some(prompt) = settings
-                        .post_process_prompts
-                        .iter()
-                        .find(|prompt| &prompt.id == prompt_id)
-                    {
-                        post_process_prompt = Some(prompt.prompt.clone());
-                    }
-                }
             }
         }
     }
@@ -480,7 +470,7 @@ pub(crate) async fn process_transcription_output(
     ProcessedTranscription {
         final_text,
         post_processed_text,
-        post_process_prompt,
+        post_process_prompt: None,
         post_process_failed,
     }
 }

@@ -19,7 +19,7 @@ class CleanupRunnerTest {
 
     @Test fun `successful cleanup disposes worker`() = runTest {
         val session = Session { "Send the report tomorrow. [[END]]" }
-        assertEquals("Send the report tomorrow.", CleanupRunner.run("um send the report tomorrow", session))
+        assertEquals("Send the report tomorrow.", CleanupRunner.run(SmartCleanup.edit("um send the report tomorrow", english = true), session))
         assertTrue(session.closed)
     }
 
